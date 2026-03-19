@@ -1,0 +1,12 @@
+{
+  "name": "market-dashboard",
+  "version": "1.0.0",
+  "description": "Real-time market dashboard with Yahoo Finance proxy",
+  "private": true,
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

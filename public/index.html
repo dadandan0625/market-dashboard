@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Market Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f0f0ed;
+    --surface: #ffffff;
+    --surface2: #f5f5f2;
+    --border: rgba(0,0,0,0.1);
+    --text: #1a1a1a;
+    --text2: #666;
+    --text3: #999;
+    --red: #E24B4A;
+    --green: #1D9E75;
+    --blue: #378ADD;
+    --red-bg: #FCEBEB;
+    --red-text: #A32D2D;
+    --green-bg: #EAF3DE;
+    --green-text: #3B6D11;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a1a;
+      --surface: #252525;
+      --surface2: #2f2f2f;
+      --border: rgba(255,255,255,0.1);
+      --text: #f0f0f0;
+      --text2: #aaa;
+      --text3: #666;
+      --red-bg: #3a1515;
+      --red-text: #f09595;
+      --green-bg: #142a1e;
+      --green-text: #5DCAA5;
+    }
+  }
+
+  body {
+    font-family: -apple-system, 'Helvetica Neue', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 16px;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  .header { text-align: center; margin-bottom: 6px; }
+  .header h1 { font-size: 24px; font-weight: 600; }
+  .header-meta { display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 12px; color: var(--text3); margin-top: 4px; margin-bottom: 16px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #888; display: inline-block; }
+  .dot.live { background: var(--green); animation: pulse 2s infinite; }
+  .dot.error { background: var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+  .refresh-btn { padding: 3px 12px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); color: var(--text); font-size: 11px; cursor: pointer; transition: background .15s; }
+  .refresh-btn:hover { background: var(--surface2); }
+
+  /* Section */
+  .section-title { font-size: 13px; font-weight: 500; color: var(--text2); text-align: center; margin: 14px 0 8px; }
+
+  /* Cards */
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+
+  /* Meters */
+  .meters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .meter { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px; text-align: center; }
+  .meter-label { font-size: 10px; color: var(--text3); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .5px; }
+  .meter-val { font-size: 22px; font-weight: 600; line-height: 1; margin-bottom: 6px; }
+  .badge { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 20px; font-weight: 500; }
+  .badge-pos { background: var(--green-bg); color: var(--green-text); }
+  .badge-neg { background: var(--red-bg); color: var(--red-text); }
+  .badge-neu { background: var(--surface2); color: var(--text3); border: 0.5px solid var(--border); }
+
+  /* Snapshot grid */
+  .snap-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .snap-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 10px 12px; position: relative; overflow: hidden; transition: border-color .2s; }
+  .snap-card:hover { border-color: rgba(0,0,0,.25); }
+  .snap-card.loading::after { content:''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgba(128,128,128,.06) 50%, transparent 100%); animation: shimmer 1.2s infinite; }
+  @keyframes shimmer { 0%{transform:translateX(-100%)} 100%{transform:translateX(100%)} }
+  .snap-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+  .snap-name { font-size: 10px; color: var(--text3); }
+  .snap-ema { font-size: 9px; padding: 2px 5px; border-radius: 4px; }
+  .ema-low { background: var(--red-bg); color: var(--red-text); }
+  .ema-high { background: var(--green-bg); color: var(--green-text); }
+  .snap-ticker { font-size: 19px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+  .snap-price-row { display: flex; align-items: baseline; gap: 6px; }
+  .snap-price { font-size: 14px; color: var(--text); }
+  .snap-chg { font-size: 12px; font-weight: 600; }
+  .snap-chg.pos { color: var(--green); }
+  .snap-chg.neg { color: var(--red); }
+  .snap-chg.flat { color: var(--text3); }
+  .snap-vol { font-size: 10px; color: var(--text3); margin-top: 3px; }
+  .placeholder { color: var(--text3); }
+
+  /* Bottom split */
+  .bottom { display: grid; grid-template-columns: 1fr 260px; gap: 10px; margin-top: 0; }
+
+  /* Chart */
+  .chart-wrap { position: relative; height: 200px; }
+  .chart-legend { display: flex; gap: 16px; font-size: 11px; color: var(--text3); margin-bottom: 8px; }
+  .chart-legend span { display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  /* Factors */
+  .factor-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid var(--border); }
+  .factor-row:last-child { border-bottom: none; }
+  .factor-name { font-size: 11px; color: var(--text2); width: 100px; flex-shrink: 0; }
+  .fbar-wrap { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .fbar { height: 100%; border-radius: 3px; transition: width .6s ease; min-width: 2px; }
+  .factor-val { font-size: 11px; font-weight: 500; width: 46px; text-align: right; flex-shrink: 0; }
+
+  /* Error */
+  .err { background: var(--red-bg); border: 0.5px solid #F09595; border-radius: var(--radius-sm); padding: 10px 14px; font-size: 12px; color: var(--red-text); margin-bottom: 10px; display: none; }
+
+  @media (max-width: 700px) {
+    .meters { grid-template-columns: repeat(2,1fr); }
+    .snap-grid { grid-template-columns: repeat(2,1fr); }
+    .bottom { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Market Dashboard</h1>
+</div>
+<div class="header-meta">
+  <span class="dot" id="dot"></span>
+  <span id="updated">Connecting...</span>
+  <button class="refresh-btn" onclick="fetchAll()">↻ Refresh</button>
+</div>
+
+<div class="err" id="err"></div>
+
+<!-- Key Meters -->
+<div class="section-title">Key Indicators</div>
+<div class="meters">
+  <div class="meter">
+    <div class="meter-label">VIX</div>
+    <div class="meter-val" id="m-vix" style="color:var(--red)">--</div>
+    <div class="badge badge-neu" id="mb-vix">--</div>
+  </div>
+  <div class="meter">
+    <div class="meter-label">S&P 500</div>
+    <div class="meter-val" id="m-sp">--</div>
+    <div class="badge badge-neu" id="mb-sp">--</div>
+  </div>
+  <div class="meter">
+    <div class="meter-label">NASDAQ</div>
+    <div class="meter-val" id="m-nq">--</div>
+    <div class="badge badge-neu" id="mb-nq">--</div>
+  </div>
+  <div class="meter">
+    <div class="meter-label">Bitcoin</div>
+    <div class="meter-val" id="m-btc">--</div>
+    <div class="badge badge-neu" id="mb-btc">--</div>
+  </div>
+</div>
+
+<!-- Snapshot -->
+<div class="section-title">Market Snapshot</div>
+<div class="snap-grid">
+  <div class="snap-card loading" id="card-RSP">
+    <div class="snap-top"><span class="snap-name">S&P 500 Eq Wt</span><span class="snap-ema ema-low" id="ema-RSP">21EMA</span></div>
+    <div class="snap-ticker">RSP</div>
+    <div class="snap-price-row"><span class="snap-price placeholder" id="price-RSP">--</span><span class="snap-chg flat" id="chg-RSP"></span></div>
+    <div class="snap-vol" id="vol-RSP"></div>
+  </div>
+  <div class="snap-card loading" id="card-QQQE">
+    <div class="snap-top"><span class="snap-name">NASDAQ 100 Eq Wt</span><span class="snap-ema ema-low" id="ema-QQQE">21EMA</span></div>
+    <div class="snap-ticker">QQQE</div>
+    <div class="snap-price-row"><span class="snap-price placeholder" id="price-QQQE">--</span><span class="snap-chg flat" id="chg-QQQE"></span></div>
+    <div class="snap-vol" id="vol-QQQE"></div>
+  </div>
+  <div class="snap-card loading" id="card-IWM">
+    <div class="snap-top"><span class="snap-name">Russell 2000</span><span class="snap-ema ema-low" id="ema-IWM">21EMA</span></div>
+    <div class="snap-ticker">IWM</div>
+    <div class="snap-price-row"><span class="snap-price placeholder" id="price-IWM">--</span><span class="snap-chg flat" id="chg-IWM"></span></div>
+    <div class="snap-vol" id="vol-IWM"></div>
+  </div>
+  <div class="snap-card loading" id="card-DIA">
+    <div class="snap-top"><span class="snap-name">Dow Jones</span><span class="snap-ema ema-low" id="ema-DIA">21EMA</span></div>
+    <div class="snap-ticker">DIA</div>
+    <div class="snap-price-row"><span class="snap-price placeholder" id="price-DIA">--</span><span class="snap-chg flat" id="chg-DIA"></span></div>
+    <div class="snap-vol" id="vol-DIA"></div>
+  </div>
+  <div class="snap-card loading" id="card-QQQ">
+    <div class="snap-top"><span class="snap-name">NASDAQ 100</span><span class="snap-ema ema-low" id="ema-QQQ">21EMA</span></div>
+    <div class="snap-ticker">QQQ</div>
+    <div class="snap-price-row"><span class="snap-price placeholder" id="price-QQQ">--</span><span class="snap-chg flat" id="chg-QQQ"></span></div>
+    <div class="snap-vol" id="vol-QQQ"></div>
+  </div>
+  <div class="snap-card loading" id="card-BTC-USD">
+    <div class="snap-top"><span class="snap-name">Bitcoin</span><span class="snap-ema ema-low" id="ema-BTC-USD">21EMA</span></div>
+    <div class="snap-ticker">BTC</div>
+    <div class="snap-price-row"><span class="snap-price placeholder" id="price-BTC-USD">--</span><span class="snap-chg flat" id="chg-BTC-USD"></span></div>
+    <div class="snap-vol" id="vol-BTC-USD"></div>
+  </div>
+</div>
+
+<!-- Bottom -->
+<div class="bottom" style="margin-top:10px;">
+  <div>
+    <div class="section-title" style="text-align:left; margin-top:0;">30-Day Trend (% change)</div>
+    <div class="card">
+      <div class="chart-legend">
+        <span><span class="legend-dot" style="background:var(--blue)"></span>S&amp;P 500</span>
+        <span><span class="legend-dot" style="background:var(--red)"></span>NASDAQ</span>
+      </div>
+      <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+    </div>
+  </div>
+  <div>
+    <div class="section-title" style="text-align:left; margin-top:0;">Factors vs S&P 500</div>
+    <div class="card">
+      <div class="factor-row"><div class="factor-name">Growth (VUG)</div><div class="fbar-wrap"><div class="fbar" id="fb-growth"></div></div><div class="factor-val" id="fv-growth">--</div></div>
+      <div class="factor-row"><div class="factor-name">Value (VTV)</div><div class="fbar-wrap"><div class="fbar" id="fb-value"></div></div><div class="factor-val" id="fv-value">--</div></div>
+      <div class="factor-row"><div class="factor-name">Dividend (VYM)</div><div class="fbar-wrap"><div class="fbar" id="fb-div"></div></div><div class="factor-val" id="fv-div">--</div></div>
+      <div class="factor-row"><div class="factor-name">Large-Cap (SPY)</div><div class="fbar-wrap"><div class="fbar" id="fb-large"></div></div><div class="factor-val" id="fv-large">--</div></div>
+      <div class="factor-row"><div class="factor-name">Mid-Cap (MDY)</div><div class="fbar-wrap"><div class="fbar" id="fb-mid"></div></div><div class="factor-val" id="fv-mid">--</div></div>
+      <div class="factor-row"><div class="factor-name">Small-Cap (IWM)</div><div class="fbar-wrap"><div class="fbar" id="fb-small"></div></div><div class="factor-val" id="fv-small">--</div></div>
+      <div class="factor-row"><div class="factor-name">Momentum (MTUM)</div><div class="fbar-wrap"><div class="fbar" id="fb-mom"></div></div><div class="factor-val" id="fv-mom">--</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Config ────────────────────────────────────────────────────────────────
+// When deployed to Vercel, BASE_URL becomes '' (same origin).
+// For local dev via `vercel dev`, also '' works.
+const BASE_URL = '';
+
+const SNAP_SYMBOLS  = ['RSP','QQQE','IWM','DIA','QQQ','BTC-USD'];
+const METER_SYMBOLS = ['^VIX','^GSPC','^IXIC','BTC-USD'];
+const FACTOR_MAP    = { growth:'VUG', value:'VTV', div:'VYM', large:'SPY', mid:'MDY', small:'IWM', mom:'MTUM' };
+
+let chartInst = null;
+
+// ─── Fetch helpers ─────────────────────────────────────────────────────────
+async function apiFetch(path) {
+  const r = await fetch(BASE_URL + path);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+async function fetchQuotes(symbols) {
+  const j = await apiFetch(`/api/quote?symbols=${symbols.join(',')}`);
+  return j.data; // { SYM: { price, previousClose, volume, avgVolume }, ... }
+}
+
+async function fetchHistory(symbol, range = '1mo') {
+  const j = await apiFetch(`/api/history?symbol=${symbol}&range=${range}&interval=1d`);
+  return j.series; // [{ date, pct }]
+}
+
+// ─── Formatters ────────────────────────────────────────────────────────────
+function fmtPrice(n, sym) {
+  if (!n && n !== 0) return '--';
+  if (sym === 'BTC-USD') return '$' + Number(n).toLocaleString('en-US', {maximumFractionDigits:0});
+  if (n > 1000) return n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+  return '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+function fmtPct(n) {
+  if (n == null) return '--';
+  return (n >= 0 ? '+' : '') + Number(n).toFixed(2) + '%';
+}
+
+// ─── DOM updaters ──────────────────────────────────────────────────────────
+function updateMeter(id, sym, q) {
+  if (!q || q.error) return;
+  const chgPct = ((q.price - q.previousClose) / q.previousClose) * 100;
+  const isPos  = chgPct >= 0;
+  const valEl  = document.getElementById('m-' + id);
+  const badEl  = document.getElementById('mb-' + id);
+  valEl.textContent = fmtPrice(q.price, sym);
+  valEl.style.color = sym === '^VIX' ? (q.price > 20 ? 'var(--red)' : 'var(--green)') : (isPos ? 'var(--green)' : 'var(--red)');
+  badEl.textContent = fmtPct(chgPct);
+  const isVixBad = sym === '^VIX' ? isPos : !isPos;
+  badEl.className = 'badge ' + (isVixBad ? 'badge-neg' : 'badge-pos');
+}
+
+function updateCard(sym, q) {
+  const card = document.getElementById('card-' + sym);
+  if (card) card.classList.remove('loading');
+  if (!q || q.error) return;
+
+  const chg    = q.price - q.previousClose;
+  const chgPct = (chg / q.previousClose) * 100;
+  const isPos  = chg >= 0;
+
+  document.getElementById('price-' + sym).textContent = fmtPrice(q.price, sym);
+  document.getElementById('price-' + sym).classList.remove('placeholder');
+
+  const cEl = document.getElementById('chg-' + sym);
+  cEl.textContent = fmtPct(chgPct);
+  cEl.className   = 'snap-chg ' + (isPos ? 'pos' : 'neg');
+
+  if (q.volume && q.avgVolume) {
+    const volPct = ((q.volume - q.avgVolume) / q.avgVolume) * 100;
+    document.getElementById('vol-' + sym).textContent =
+      'volume % ' + (volPct >= 0 ? '+' : '') + volPct.toFixed(1) + '%';
+  }
+}
+
+function updateFactor(key, q, spyQ) {
+  if (!q || !spyQ || q.error || spyQ.error) return;
+  const symPct = ((q.price - q.previousClose) / q.previousClose) * 100;
+  const spyPct = ((spyQ.price - spyQ.previousClose) / spyQ.previousClose) * 100;
+  const rel    = symPct - spyPct;
+  const isPos  = rel >= 0;
+  const barPct = Math.min(Math.abs(rel) * 25, 100);
+
+  document.getElementById('fb-' + key).style.cssText =
+    `width:${barPct}%;background:${isPos ? 'var(--green)' : 'var(--red)'}`;
+  const fvEl = document.getElementById('fv-' + key);
+  fvEl.textContent = fmtPct(rel);
+  fvEl.style.color = isPos ? 'var(--green)' : 'var(--red)';
+}
+
+// ─── Chart ─────────────────────────────────────────────────────────────────
+async function buildChart() {
+  try {
+    const [sp, nq] = await Promise.all([
+      fetchHistory('^GSPC', '1mo'),
+      fetchHistory('^IXIC', '1mo'),
+    ]);
+    const labels = sp.map(d => d.date);
+    if (chartInst) chartInst.destroy();
+    chartInst = new Chart(document.getElementById('trendChart'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: 'S&P 500', data: sp.map(d => d.pct),  borderColor: '#378ADD', backgroundColor: 'rgba(55,138,221,.06)', borderWidth: 1.5, pointRadius: 0, fill: true, tension: 0.3 },
+          { label: 'NASDAQ',  data: nq.map(d => d.pct),  borderColor: '#E24B4A', backgroundColor: 'rgba(226,75,74,.06)',  borderWidth: 1.5, pointRadius: 0, fill: true, tension: 0.3 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { color: 'rgba(128,128,128,.1)' }, ticks: { color: '#999', font: { size: 9 }, maxTicksLimit: 7, maxRotation: 0 } },
+          y: { grid: { color: 'rgba(128,128,128,.1)' }, ticks: { color: '#999', font: { size: 9 }, callback: v => v.toFixed(1) + '%' } },
+        },
+      },
+    });
+  } catch (e) { console.warn('Chart error:', e); }
+}
+
+// ─── Main fetch ────────────────────────────────────────────────────────────
+async function fetchAll() {
+  const dot = document.getElementById('dot');
+  const upd = document.getElementById('updated');
+  const err = document.getElementById('err');
+  dot.className = 'dot';
+  upd.textContent = 'Fetching...';
+
+  try {
+    const allSyms = [...new Set([...SNAP_SYMBOLS, ...METER_SYMBOLS, ...Object.values(FACTOR_MAP)])];
+    const data = await fetchQuotes(allSyms);
+
+    err.style.display = 'none';
+    dot.className = 'dot live';
+    const now = new Date();
+    upd.textContent = 'Updated: ' + now.toLocaleTimeString('ja-JP');
+
+    // Meters
+    updateMeter('vix', '^VIX',  data['^VIX']);
+    updateMeter('sp',  '^GSPC', data['^GSPC']);
+    updateMeter('nq',  '^IXIC', data['^IXIC']);
+    updateMeter('btc', 'BTC-USD', data['BTC-USD']);
+
+    // Snapshot cards
+    SNAP_SYMBOLS.forEach(s => updateCard(s, data[s]));
+
+    // Factors
+    const spyQ = data['SPY'];
+    Object.entries(FACTOR_MAP).forEach(([key, sym]) => updateFactor(key, data[sym], spyQ));
+
+    // Chart (async, non-blocking)
+    buildChart();
+
+  } catch (e) {
+    dot.className = 'dot error';
+    upd.textContent = 'Error';
+    err.style.display = 'block';
+    err.textContent = '⚠ ' + e.message + ' — /api/quote が応答しませんでした。Vercel にデプロイ済みか確認してください。';
+  }
+}
+
+// Boot
+fetchAll();
+setInterval(fetchAll, 60 * 1000); // 60秒ごとに自動更新
+</script>
+</body>
+</html>
